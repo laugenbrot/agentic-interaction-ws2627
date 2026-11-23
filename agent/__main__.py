@@ -24,22 +24,37 @@ DATA_BASE_URL = os.environ["DATA_BASE_URL"]
 MAX_STEPS = 10
 
 
-def get_calendar(date: str) -> str:
-    """Fetch {DATA_BASE_URL}/calendar/{date}.json. 404 means: no data."""
-    url = f"{DATA_BASE_URL}/calendar/{date}.json"
+def fetch_data(path: str) -> str:
+    """GET {DATA_BASE_URL}/{path}. 404 means: no data (not an error)."""
+    url = f"{DATA_BASE_URL}/{path}"
     try:
         with urlopen(url, timeout=10) as response:
             return response.read().decode("utf-8") # bytes to str
     except HTTPError as error:
         if error.code == 404:
-            return json.dumps({"error": f"no calendar data for {date}"})
+            return json.dumps({"error": f"no data for {path}"})
         raise # re-raise other HTTP errors
     except URLError as error:
-        return json.dumps({"error": f"calendar request failed: {error.reason}"})
+        return json.dumps({"error": f"data request failed: {error.reason}"})
 
 
-# The tool description the model sees: name, purpose, parameters.
-TOOL_SCHEMA = {
+def get_calendar(date: str) -> str:
+    """Fetch {DATA_BASE_URL}/calendar/{date}.json. 404 means: no data."""
+    return fetch_data(f"calendar/{date}.json")
+
+
+def get_weather(city: str, date: str) -> str:
+    """Fetch {DATA_BASE_URL}/weather/{city}/{date}.json. 404 means: no data."""
+    return fetch_data(f"weather/{city}/{date}.json")
+
+
+def get_transit(from_city: str, to_city: str, date: str) -> str:
+    """Fetch {DATA_BASE_URL}/transit/{from}/{to}/{date}.json. 404 means: no data."""
+    return fetch_data(f"transit/{from_city}/{to_city}/{date}.json")
+
+
+# The tool descriptions the model sees: name, purpose, parameters.
+CALENDAR_SCHEMA = {
     "type": "function",
     "function": {
         "name": "get_calendar",
@@ -59,6 +74,67 @@ TOOL_SCHEMA = {
         },
     },
 }
+
+WEATHER_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "get_weather",
+        "description": (
+            "Reads the weather forecast for one city on one day. Use it for "
+            "every question about weather, rain or temperature. If the tool "
+            "reports no data, say so; never guess values."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "city": {
+                    "type": "string",
+                    "description": (
+                        "City slug, one of: ulm, muenchen. "
+                        "(Ulm -> ulm, Muenchen/Munich -> muenchen)"
+                    ),
+                },
+                "date": {
+                    "type": "string",
+                    "description": "The day to look up, formatted as YYYY-MM-DD.",
+                },
+            },
+            "required": ["city", "date"],
+        },
+    },
+}
+
+TRANSIT_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "get_transit",
+        "description": (
+            "Reads train connections between two cities on one day. Use it "
+            "for every question about how to travel between cities. If the "
+            "tool reports no data, say so; never invent connections."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "from_city": {
+                    "type": "string",
+                    "description": "Departure city slug, one of: ulm, muenchen.",
+                },
+                "to_city": {
+                    "type": "string",
+                    "description": "Arrival city slug, one of: ulm, muenchen.",
+                },
+                "date": {
+                    "type": "string",
+                    "description": "The day of travel, formatted as YYYY-MM-DD.",
+                },
+            },
+            "required": ["from_city", "to_city", "date"],
+        },
+    },
+}
+
+ALL_TOOL_SCHEMAS = [CALENDAR_SCHEMA, WEATHER_SCHEMA, TRANSIT_SCHEMA]
 
 LOG_DIR = Path("logs")
 
@@ -106,10 +182,14 @@ def main() -> int:
         {
             "role": "system",
             "content": (
-                "You answer questions about a mock calendar. "
-                "Always use the get_calendar tool to look up a day before "
-                "answering. Dates are in 2026. Answer in the language of "
-                "the question."
+                "You answer questions about a mock calendar, weather and "
+                "train connections. Always use the matching tool before "
+                "answering: get_calendar for appointments, get_weather for "
+                "weather, get_transit for travel between cities. Combine "
+                "several tools in one answer when the question needs it. "
+                "Dates are in 2026. If a tool reports no data for a place or "
+                "day, say that no data is available; never invent values. "
+                "Answer in the language of the question."
             ),
         },
         {"role": "user", "content": user_task},
@@ -125,7 +205,7 @@ def main() -> int:
             response = client.chat.completions.create(
                 model=MODEL,
                 messages=messages,
-                tools=[TOOL_SCHEMA],
+                tools=ALL_TOOL_SCHEMAS,
             )
         except Exception as error:
             log.add("error", False, message=str(error),
@@ -160,6 +240,15 @@ def main() -> int:
 
             if name == "get_calendar" and isinstance(args.get("date"), str):
                 result = get_calendar(args["date"])
+            elif (name == "get_weather"
+                  and isinstance(args.get("city"), str)
+                  and isinstance(args.get("date"), str)):
+                result = get_weather(args["city"], args["date"])
+            elif (name == "get_transit"
+                  and isinstance(args.get("from_city"), str)
+                  and isinstance(args.get("to_city"), str)
+                  and isinstance(args.get("date"), str)):
+                result = get_transit(args["from_city"], args["to_city"], args["date"])
             else:
                 # Unknown tool or malformed arguments: report back to the
                 # model instead of raising.
