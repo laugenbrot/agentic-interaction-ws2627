@@ -1,6 +1,7 @@
 """Tools: the mock-data lookups the model can call, plus their schemas."""
 
 import json
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
@@ -34,6 +35,28 @@ def get_weather(city: str, date: str) -> str:
 def get_transit(from_city: str, to_city: str, date: str) -> str:
     """Fetch {DATA_BASE_URL}/transit/{from}/{to}/{date}.json. 404 means: no data."""
     return fetch_data(f"transit/{from_city}/{to_city}/{date}.json")
+
+
+VAR_DIR = Path("var")
+APPOINTMENTS_FILE = VAR_DIR / "calendar.jsonl"
+
+
+def create_appointment(date: str, start: str, end: str, title: str) -> str:
+    """Append one appointment as a JSON line to var/calendar.jsonl.
+
+    The mock data stay unchanged; calendar lookups still read only from
+    there. Returns a JSON confirmation the model can read.
+    """
+    appointment = {
+        "date": date,
+        "start": start,
+        "end": end,
+        "title": title,
+    }
+    VAR_DIR.mkdir(exist_ok=True)
+    with APPOINTMENTS_FILE.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(appointment, ensure_ascii=False) + "\n")
+    return json.dumps({"ok": True, "created": appointment})
 
 
 # The tool descriptions the model sees: name, purpose, parameters.
@@ -117,4 +140,43 @@ TRANSIT_SCHEMA = {
     },
 }
 
-ALL_TOOL_SCHEMAS = [CALENDAR_SCHEMA, WEATHER_SCHEMA, TRANSIT_SCHEMA]
+APPOINTMENT_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "create_appointment",
+        "description": (
+            "Creates a personal appointment in the user's own calendar "
+            "(for example a travel-time block or a buffer). It does not "
+            "invite other people and does not change existing "
+            "appointments."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "description": "The day of the appointment, formatted as YYYY-MM-DD.",
+                },
+                "start": {
+                    "type": "string",
+                    "description": "Start time, formatted as HH:MM (24-hour).",
+                },
+                "end": {
+                    "type": "string",
+                    "description": "End time, formatted as HH:MM (24-hour).",
+                },
+                "title": {
+                    "type": "string",
+                    "description": "Short title of the appointment.",
+                },
+            },
+            "required": ["date", "start", "end", "title"],
+        },
+    },
+}
+
+ALL_TOOL_SCHEMAS = [CALENDAR_SCHEMA, WEATHER_SCHEMA, TRANSIT_SCHEMA, APPOINTMENT_SCHEMA]
+
+# One place that defines which tools are irreversible. The approval step
+# decides on these tools only.
+IRREVERSIBLE_TOOLS = {"create_appointment"}

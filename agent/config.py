@@ -15,3 +15,11 @@ DATA_BASE_URL: str = os.environ["DATA_BASE_URL"]
 
 # Hard stop so no run can go on forever.
 MAX_STEPS: int = 10
+
+# Exercise 5 switch: preview shows the plan and asks before every
+# irreversible action, direct executes and reports afterwards.
+# Validated in __main__; the model never learns which condition it runs in.
+CONDITION: str | None = os.environ.get("CONDITION")
+
+# AUTO_APPROVE=1 approves irreversible actions without asking.
+AUTO_APPROVE: bool = os.environ.get("AUTO_APPROVE") == "1"

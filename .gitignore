@@ -4,3 +4,4 @@ exercises/
 logs/
 __pycache__/
 .vscode/
+var/

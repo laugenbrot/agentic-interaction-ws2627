@@ -22,6 +22,32 @@ SYSTEM_PROMPT = (
 )
 
 
+def ask_for_approval(tool_name: str, args: dict[str, object],
+                     log: RunLog, auto_approve: bool) -> bool:
+    """Ask the user on standard error before an irreversible action.
+
+    Returns True when approved. A no, an empty answer or no input at all
+    means: not approved. auto_approve approves without asking.
+    """
+    if auto_approve:
+        log.add("approval_granted", True, tool=tool_name, args=args,
+                reason="auto_approve")
+        return True
+
+    log.add("approval_request", True, tool=tool_name, args=args)
+    print(f"\n[approval] The agent wants to run the irreversible tool "
+          f"{tool_name} with: {json.dumps(args, ensure_ascii=False)}",
+          file=sys.stderr)
+    try:
+        answer = input("Approve? [y/N]: ")
+    except EOFError:
+        answer = ""
+    approved = answer.strip().lower() in ("y", "yes")
+    log.add("approval_granted" if approved else "approval_denied",
+            True, tool=tool_name, args=args)
+    return approved
+
+
 def run_tool(name: str, args: dict[str, object]) -> str:
     """Run one tool call by name. Unknown tools or malformed arguments
     become an error result the model can read, not an exception."""
@@ -36,10 +62,18 @@ def run_tool(name: str, args: dict[str, object]) -> str:
             and isinstance(args.get("to_city"), str)
             and isinstance(args.get("date"), str)):
         return tools.get_transit(args["from_city"], args["to_city"], args["date"])
+    if (name == "create_appointment"
+            and isinstance(args.get("date"), str)
+            and isinstance(args.get("start"), str)
+            and isinstance(args.get("end"), str)
+            and isinstance(args.get("title"), str)):
+        return tools.create_appointment(
+            args["date"], args["start"], args["end"], args["title"])
     return json.dumps({"error": f"could not run tool call: {name} {args}"})
 
 
-def run_agent(client: OpenAI, user_task: str, log: RunLog) -> int:
+def run_agent(client: OpenAI, user_task: str, log: RunLog, condition: str,
+              auto_approve: bool) -> int:
     """Run the agent loop. Returns the process exit code."""
     messages: list[dict[str, object]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -90,7 +124,18 @@ def run_agent(client: OpenAI, user_task: str, log: RunLog) -> int:
             name = tool_call.function.name
             log.add("tool_call", True, step=step, tool=name, args=args)
 
-            result = run_tool(name, args)
+            # The approval step decides on irreversible tools only.
+            # In preview it asks before the action; in direct it executes
+            # and reports afterwards. A denial becomes the tool result,
+            # the model keeps planning and the run ends normally.
+            if name in tools.IRREVERSIBLE_TOOLS and condition == "preview":
+                if not ask_for_approval(name, args, log, auto_approve):
+                    result = json.dumps(
+                        {"error": "not approved: the user denied this action"})
+                else:
+                    result = run_tool(name, args)
+            else:
+                result = run_tool(name, args)
 
             log.add("tool_result", True, step=step, tool=name,
                     result=result if len(result) <= 500 else result[:500] + " [truncated]")

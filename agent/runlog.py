@@ -13,9 +13,10 @@ LOG_DIR = Path("logs")
 class RunLog:
     """Writes one JSONL file per run: one JSON object per line."""
 
-    def __init__(self) -> None:
+    def __init__(self, condition: str) -> None:
         LOG_DIR.mkdir(exist_ok=True)  # create logs/ if its missing
         self.run_id: str = uuid.uuid4().hex
+        self.condition: str = condition
         # timestamp of the session start, local time, e.g. 2026-11-17T07-37-08
         # (":" is not allowed in filenames on all systems, so it becomes "-")
         started_at = datetime.now().isoformat(timespec="seconds")
@@ -29,6 +30,7 @@ class RunLog:
             "event": event,
             "ok": ok,
             "model": MODEL,
+            "condition": self.condition,
             **fields,
         }
         # creates/appends to the log file
