@@ -23,3 +23,7 @@ CONDITION: str | None = os.environ.get("CONDITION")
 
 # AUTO_APPROVE=1 approves irreversible actions without asking.
 AUTO_APPROVE: bool = os.environ.get("AUTO_APPROVE") == "1"
+
+# Exercise 6: NOW replaces the time from the context (same format,
+# e.g. 2026-10-29T23:10). Validated in context.resolve_now.
+NOW_OVERRIDE: str | None = os.environ.get("NOW")
