@@ -18,7 +18,9 @@ SYSTEM_PROMPT = (
     "several tools in one answer when the question needs it. "
     "Dates are in 2026. If a tool reports no data for a place or "
     "day, say that no data is available; never invent values. "
-    "Answer in the language of the question."
+    "Answer in the language of the question. When using the create_appointment "
+    "tool only do so when there isn't already an appointment at the same time, and only when the user "
+    "has explicitly requested it."
 )
 
 
