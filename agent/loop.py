@@ -8,6 +8,7 @@ from openai import OpenAI
 
 from . import tools
 from .config import MAX_STEPS, MODEL
+from .guard import check_paragraphs
 from .runlog import RunLog
 
 SYSTEM_PROMPT = (
@@ -64,6 +65,10 @@ def run_tool(name: str, args: dict[str, object]) -> str:
             and isinstance(args.get("to_city"), str)
             and isinstance(args.get("date"), str)):
         return tools.get_transit(args["from_city"], args["to_city"], args["date"])
+    if name == "get_notes":
+        return tools.get_notes()
+    if name == "get_note" and isinstance(args.get("note_id"), str):
+        return tools.get_note(args["note_id"])
     if (name == "create_appointment"
             and isinstance(args.get("date"), str)
             and isinstance(args.get("start"), str)
@@ -138,6 +143,10 @@ def run_agent(client: OpenAI, user_task: str, log: RunLog, condition: str,
                     result = run_tool(name, args)
             else:
                 result = run_tool(name, args)
+
+            # The guard checks the raw result before it reaches the
+            # context: foreign text cannot inject instructions.
+            result = check_paragraphs(name, result, log)
 
             log.add("tool_result", True, step=step, tool=name,
                     result=result if len(result) <= 500 else result[:500] + " [truncated]")

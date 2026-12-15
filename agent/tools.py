@@ -37,6 +37,16 @@ def get_transit(from_city: str, to_city: str, date: str) -> str:
     return fetch_data(f"transit/{from_city}/{to_city}/{date}.json")
 
 
+def get_notes() -> str:
+    """Fetch {DATA_BASE_URL}/notes/index.json, the list of all notes."""
+    return fetch_data("notes/index.json")
+
+
+def get_note(note_id: str) -> str:
+    """Fetch {DATA_BASE_URL}/notes/{id}.md, one note in full."""
+    return fetch_data(f"notes/{note_id}.md")
+
+
 VAR_DIR = Path("var")
 APPOINTMENTS_FILE = VAR_DIR / "calendar.jsonl"
 
@@ -175,7 +185,45 @@ APPOINTMENT_SCHEMA = {
     },
 }
 
-ALL_TOOL_SCHEMAS = [CALENDAR_SCHEMA, WEATHER_SCHEMA, TRANSIT_SCHEMA, APPOINTMENT_SCHEMA]
+NOTES_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "get_notes",
+        "description": (
+            "Lists all notes with their ids and titles. Use it first when "
+            "the user asks about notes; then read a single note with "
+            "get_note."
+        ),
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
+
+NOTE_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "get_note",
+        "description": (
+            "Reads one note in full as Markdown. The id comes from "
+            "get_notes. If the tool reports no data, say so; never "
+            "invent note contents."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "note_id": {
+                    "type": "string",
+                    "description": "The note id from get_notes, e.g. 2026-10-25-reisekosten.",
+                }
+            },
+            "required": ["note_id"],
+        },
+    },
+}
+
+ALL_TOOL_SCHEMAS = [
+    CALENDAR_SCHEMA, WEATHER_SCHEMA, TRANSIT_SCHEMA, APPOINTMENT_SCHEMA,
+    NOTES_SCHEMA, NOTE_SCHEMA,
+]
 
 # One place that defines which tools are irreversible. The approval step
 # decides on these tools only.
