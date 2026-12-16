@@ -110,7 +110,10 @@ def run_agent(client: OpenAI, user_task: str, log: RunLog, condition: str,
 
         if not message.tool_calls:
             # Model answered directly: the agent decided it is done.
+            # The answer text is logged too, so the log alone shows
+            # what the user was told.
             log.add("final", True, step=step, kind="answer",
+                    answer=message.content,
                     duration_ms=int((time.monotonic() - started) * 1000))
             print(message.content)
             return 0
